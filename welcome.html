@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Welcome Rakesh</title>
+  <style>
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+    body{background:#05071a;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#fff;}
+    .message{
+      position:relative;z-index:2;
+      text-align:center;
+      padding:30px 40px;
+      border-radius:16px;
+      backdrop-filter: blur(4px);
+    }
+    h1{
+      margin:0;
+      font-size:clamp(28px,6vw,72px);
+      letter-spacing:1px;
+      text-shadow:0 6px 20px rgba(0,0,0,0.6);
+    }
+    p{subtle:0;margin-top:8px;opacity:0.85;font-size:clamp(12px,2.2vw,18px)}
+    /* canvas sits under message */
+    #fw{position:fixed;inset:0;z-index:1;pointer-events:none;display:block;}
+    /* small overlay glow */
+    .glow{
+      position:absolute;inset:-40px;border-radius:18px;box-shadow:0 0 120px rgba(255,182,0,0.08);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fw"></canvas>
+
+  <div class="message" aria-live="polite">
+    <h1>Welcome, Rakesh 🎉</h1>
+    <p>Have a great day — enjoy the show!</p>
+    <div class="glow" aria-hidden="true"></div>
+  </div>
+
+  <script>
+    // Simple fireworks canvas (lightweight)
+    (function(){
+      const cvs = document.getElementById('fw');
+      const ctx = cvs.getContext('2d');
+      let W = cvs.width = innerWidth;
+      let H = cvs.height = innerHeight;
+      window.addEventListener('resize', ()=>{ W = cvs.width = innerWidth; H = cvs.height = innerHeight; });
+
+      function rand(min,max){ return Math.random()*(max-min)+min; }
+      function hexColor(){ return 'hsl('+Math.floor(rand(0,360))+',100%,'+Math.floor(rand(45,65))+'%)'; }
+
+      class Particle {
+        constructor(x,y,color,dx,dy,life){
+          this.x=x; this.y=y; this.color=color; this.dx=dx; this.dy=dy; this.life=life; this.age=0; this.size = rand(1.5,3.5);
+        }
+        step(dt){
+          this.age += dt;
+          this.x += this.dx * dt;
+          this.y += this.dy * dt + 0.5 * dt * 60 * 0.02; // gravity-ish
+          this.dx *= 0.995;
+          this.dy *= 0.995;
+        }
+        draw(ctx){
+          const alpha = Math.max(0, 1 - this.age/this.life);
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.fillStyle = this.color;
+          ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+          ctx.fill();
+        }
+      }
+
+      let particles = [];
+
+      function explode(x,y){
+        const hue = rand(0,360);
+        const color = (i)=>`hsl(${(hue + rand(-40,40)).toFixed(0)},100%,${rand(45,65).toFixed(0)}%)`;
+        const count = Math.floor(rand(30,80));
+        for(let i=0;i<count;i++){
+          const ang = rand(0,Math.PI*2);
+          const speed = rand(1.6,5.8) * (1 + Math.random()*0.8);
+          const dx = Math.cos(ang)*speed;
+          const dy = Math.sin(ang)*speed;
+          particles.push(new Particle(x,y,color(i),dx,dy, rand(0.9,1.8)));
+        }
+      }
+
+      // launch rockets that explode
+      function launch(){
+        const x = rand(W*0.15, W*0.85);
+        const startY = H + 20;
+        const peakY = rand(H*0.15, H*0.5);
+        const duration = rand(700,1200);
+        const start = performance.now();
+        const hue = rand(0,360);
+        const rocketColor = `hsl(${hue},100%,60%)`;
+        const rocket = { x, y:startY, vx:rand(-0.6,0.6), vy: - (startY - peakY) / (duration/16) , birth:start, dur:duration, color:rocketColor };
+
+        function animRocket(t){
+          const elapsed = t - start;
+          const prog = elapsed / duration;
+          rocket.y = startY + rocket.vy * elapsed/16;
+          // draw a small trail particle
+          particles.push(new Particle(rocket.x + rand(-2,2), rocket.y + rand(-2,2), rocket.color, rand(-0.3,0.3), rand(-0.3,0.3), 0.6));
+          if(elapsed < duration){
+            requestAnimationFrame(animRocket);
+          } else {
+            explode(rocket.x, rocket.y);
+          }
+        }
+        requestAnimationFrame(animRocket);
+      }
+
+      // auto-launch periodically
+      let lastLaunch = 0;
+      function loop(ts){
+        if(!last) last = ts;
+        const dt = Math.min(0.05, (ts - (last||ts))/1000);
+        last = ts;
+
+        ctx.clearRect(0,0,W,H);
+        // faint fade for trailing
+        ctx.fillStyle = 'rgba(4,7,22,0.25)';
+        ctx.fillRect(0,0,W,H);
+
+        // spawn random launches
+        if(ts - lastLaunch > rand(450,900)) { launch(); lastLaunch = ts; }
+
+        // update particles
+        for(let i = particles.length-1; i>=0; i--){
+          const p = particles[i];
+          p.step(dt);
+          if(p.age > p.life) particles.splice(i,1);
+          else p.draw(ctx);
+        }
+
+        requestAnimationFrame(loop);
+      }
+      let last = 0;
+      requestAnimationFrame(loop);
+
+      // also explode on click/tap
+      window.addEventListener('click', (e)=>{
+        const rect = cvs.getBoundingClientRect();
+        explode(e.clientX, e.clientY);
+      });
+
+    })();
+  </script>
+</body>
+</html>
